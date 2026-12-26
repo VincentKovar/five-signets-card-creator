@@ -10,6 +10,7 @@ import {
   SimResult,
 } from '../types/cardDsl';
 import { autoCompileKeywordEffects, executeDeclarativeEffects } from './dslValidator';
+import { normalizeKeywordToken, normalizeRarityCode } from './normalize';
 
 export interface FixSuggestion {
   id: string;
@@ -59,7 +60,8 @@ export function computePowerAudit(card: CardDefinition, preset: PresetConfig): P
 
   let kwScore = 0;
   for (const kw of card.keywords) {
-    const entry = preset.keywords.find((k) => k.name.toLowerCase() === kw.toLowerCase());
+    const token = normalizeKeywordToken(kw);
+    const entry = preset.keywords.find((k) => normalizeKeywordToken(k.name) === token);
     kwScore += entry ? entry.powerWeight : 1.0;
   }
   if (kwScore > 0) {
@@ -240,13 +242,16 @@ export function generateUnderpoweredFixSuggestions(
   }
 
   // 4. Add a catalog keyword (respecting rarity cap & auto-compiling parity guards)
-  const rarityDef = preset.rarities.find((r) => r.code === card.rarity || r.id === card.rarity);
+  const normRarity = normalizeRarityCode(card.rarity);
+  const rarityDef = preset.rarities.find(
+    (r) => normalizeRarityCode(r.code) === normRarity || normalizeRarityCode(r.id) === normRarity
+  );
   const maxKws = rarityDef?.maxKeywords ?? 3;
   if (card.keywords.length < maxKws) {
-    const existingLower = new Set(card.keywords.map((k) => k.toLowerCase()));
+    const existingTokens = new Set(card.keywords.map(normalizeKeywordToken));
     let bestKw: { name: string; weight: number; card: CardDefinition; after: PowerAudit } | null = null;
     for (const kw of preset.keywords) {
-      if (existingLower.has(kw.name.toLowerCase())) continue;
+      if (existingTokens.has(normalizeKeywordToken(kw.name))) continue;
       const compiled = autoCompileKeywordEffects(
         { ...card, keywords: [...card.keywords, kw.name] },
         preset
@@ -356,7 +361,7 @@ export function computeSetAudits(cards: CardDefinition[], preset: PresetConfig):
     if (card.cardType === 'UNIT') curveBuckets[idx].units++;
     else curveBuckets[idx].nonUnits++;
 
-    if (card.keywords.some((k) => ['Evasive', 'Flying', 'Rush', 'Haste'].includes(k))) {
+    if (card.keywords.some((k) => ['EVASIVE', 'FLYING', 'RUSH', 'HASTE'].includes(normalizeKeywordToken(k)))) {
       evasionCount++;
     }
     const hasAnswer = card.effects.some((e) =>
@@ -509,9 +514,10 @@ export function runBotSimulation(
         const score = cardScore(cardA) + effRes.statBonus;
         boardA = Math.max(0, boardA + (cardA.cardType === 'UNIT' ? score * 0.65 : score * 0.35));
         if (cardA.cardType === 'ACTION') boardB = Math.max(0, boardB - score * 0.45);
-        if (cardA.keywords.includes('Clue-Lock')) clueLockOnB = true;
+        const kwTokensA = new Set(cardA.keywords.map(normalizeKeywordToken));
+        if (kwTokensA.has('CLUE_LOCK')) clueLockOnB = true;
 
-        let gainedA = (cardA.clueValue ?? 0) + effRes.clueDelta + (cardA.keywords.includes('Evasive') ? 0.9 : 0) + (boardA > boardB ? 1.4 : 0.6);
+        let gainedA = (cardA.clueValue ?? 0) + effRes.clueDelta + (kwTokensA.has('EVASIVE') ? 0.9 : 0) + (boardA > boardB ? 1.4 : 0.6);
         if (clueLockOnA) gainedA = Math.min(2, gainedA);
         cluesA = Math.min(preset.winTarget, Number((cluesA + gainedA).toFixed(1)));
 
@@ -544,9 +550,10 @@ export function runBotSimulation(
         const score = cardScore(cardB) + effRes.statBonus;
         boardB = Math.max(0, boardB + (cardB.cardType === 'UNIT' ? score * 0.65 : score * 0.35));
         if (cardB.cardType === 'ACTION') boardA = Math.max(0, boardA - score * 0.45);
-        if (cardB.keywords.includes('Clue-Lock')) clueLockOnA = true;
+        const kwTokensB = new Set(cardB.keywords.map(normalizeKeywordToken));
+        if (kwTokensB.has('CLUE_LOCK')) clueLockOnA = true;
 
-        let gainedB = (cardB.clueValue ?? 0) + effRes.clueDelta + (cardB.keywords.includes('Evasive') ? 0.9 : 0) + (boardB > boardA ? 1.4 : 0.6);
+        let gainedB = (cardB.clueValue ?? 0) + effRes.clueDelta + (kwTokensB.has('EVASIVE') ? 0.9 : 0) + (boardB > boardA ? 1.4 : 0.6);
         if (clueLockOnB) gainedB = Math.min(2, gainedB);
         cluesB = Math.min(preset.winTarget, Number((cluesB + gainedB).toFixed(1)));
 

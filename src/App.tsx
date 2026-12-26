@@ -325,8 +325,8 @@ export default function App() {
               {preset.resourceName} · {preset.winConditionLabel} {preset.winTarget}
             </span>
             <span aria-hidden="true" className="text-[#334055]">·</span>
-            <span className="font-mono text-[#8B98AC]">
-              Hash {catalogHash.slice(0, 10)}
+            <span className="font-mono text-[#8B98AC]" title={catalogHash}>
+              Hash {catalogHash.slice(0, 17)}
             </span>
           </div>
 

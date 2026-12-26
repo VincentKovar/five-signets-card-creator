@@ -5,6 +5,7 @@ import type {
   ValidationIssue,
   ValidationSeverity,
 } from '../types/cardDsl';
+import { isCommonRarity } from '../engine/normalize';
 
 export interface CatalogValidationReport {
   valid: boolean;
@@ -163,7 +164,7 @@ export function validateCard(card: CardDefinition): ValidationIssue[] {
     }
   }
 
-  const isCommon = card.rarity.trim().toUpperCase() === 'COMMON';
+  const isCommon = isCommonRarity(card.rarity);
   if (isCommon && card.statusCode === 'ACTIVE') {
     const { comprehension, board, strategic } = card.nwoComplexity;
     if (comprehension > 1 || board > 1 || strategic > 2) {

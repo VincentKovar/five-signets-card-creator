@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FlaskConical, Loader2, Plus, Sparkles, Trash2, Wrench, X } from 'lucide-react';
 import { CardDefinition, DevStatusCode, MechanicDef, PresetConfig, TriggerKind, ValidationIssue } from '../types/cardDsl';
 import { autoCompileKeywordEffects, validateCard } from '../engine/dslValidator';
+import { normalizeRarityCode } from '../engine/normalize';
 import { HouseMark } from './HouseMark';
 
 interface TestGenResult {
@@ -122,14 +123,31 @@ export function StudioTab({
     const uniqueId = existingIds.has(testResult.card.id)
       ? `${testResult.card.id}-${Date.now().toString(36)}`
       : testResult.card.id;
+
+    // Prevent DUPLICATE_CODE errors when generated cards reuse a starter slot code (e.g. CS01)
+    const existingCodes = new Set(cards.map((c) => c.cardCode.toUpperCase()));
+    let nextCode = (testResult.card.cardCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!nextCode || existingCodes.has(nextCode)) {
+      const rarityCode = normalizeRarityCode(testResult.card.rarity || 'C').slice(0, 1) || 'C';
+      const factionMeta = preset.factions.find((f) => f.id === testResult.card.houseOrColor) ?? preset.factions[0];
+      let slot = Math.max(1, cards.length + 1);
+      nextCode = `${rarityCode}${factionMeta.code}${String(slot).padStart(2, '0')}`;
+      while (existingCodes.has(nextCode)) {
+        slot++;
+        nextCode = `${rarityCode}${factionMeta.code}${String(slot).padStart(2, '0')}`;
+      }
+    }
+
+    const codeChanged = nextCode !== testResult.card.cardCode;
     const cardToAdd: CardDefinition = {
       ...testResult.card,
       id: uniqueId,
+      cardCode: nextCode,
       statusCode: targetStatus,
     };
     const label =
       targetStatus === 'ACTIVE'
-        ? `Add tested card ${cardToAdd.cardCode}`
+        ? `Add tested card ${cardToAdd.cardCode}${codeChanged ? ` (reassigned from ${testResult.card.cardCode})` : ''}`
         : `Send ${cardToAdd.cardCode} to ${targetStatus}`;
     onAddCards([cardToAdd], label);
     setTestResult(null);

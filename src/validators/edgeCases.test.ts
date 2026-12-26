@@ -56,8 +56,8 @@ describe('Five Signets cardValidator edge cases', () => {
 
     const issues = validateCard(card);
     assert.ok(
-      issues.some((i) => i.code === 'EMPTY_KEYWORD_EFFECTS' && i.severity === 'ERROR'),
-      'Expected EMPTY_KEYWORD_EFFECTS error'
+      issues.some((i) => i.rule === 'EMPTY_EFFECTS' && i.severity === 'ERROR'),
+      'Expected EMPTY_EFFECTS error'
     );
   });
 
@@ -77,8 +77,8 @@ describe('Five Signets cardValidator edge cases', () => {
 
     const issues = validateCard(card);
     assert.ok(
-      issues.some((i) => i.code === 'MISSING_KEYWORD_PARITY' && i.severity === 'ERROR'),
-      'Expected MISSING_KEYWORD_PARITY error for CLUE_LOCK'
+      issues.some((i) => i.rule === 'KEYWORD_PARITY' && i.severity === 'ERROR'),
+      'Expected KEYWORD_PARITY error for CLUE_LOCK'
     );
   });
 
@@ -115,8 +115,8 @@ describe('Five Signets cardValidator edge cases', () => {
 
     const issues = validateCard(overComplexCommon);
     assert.ok(
-      issues.some((i) => i.code === 'NWO_COMMON_EXCEEDED' && i.severity === 'ERROR'),
-      'Expected NWO_COMMON_EXCEEDED error for over-complex Common'
+      issues.some((i) => i.rule === 'NWO_CAP' && i.severity === 'ERROR'),
+      'Expected NWO_CAP error for over-complex Common'
     );
 
     const cutReserveCard = makeBaseCard({
@@ -128,7 +128,7 @@ describe('Five Signets cardValidator edge cases', () => {
 
     const cutIssues = validateCard(cutReserveCard);
     assert.equal(
-      cutIssues.some((i) => i.code === 'NWO_COMMON_EXCEEDED'),
+      cutIssues.some((i) => i.rule === 'NWO_CAP'),
       false,
       'CUT_99 reserve cards should not trigger ACTIVE Common NWO error'
     );

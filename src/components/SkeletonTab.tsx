@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Layers, Plus, RotateCcw, Scissors, Search, Wrench } from 'lucide-react';
 import { CardDefinition, DevStatusCode, PresetConfig, ValidationIssue } from '../types/cardDsl';
 import { computeSetAudits } from '../engine/powerAndSim';
+import { isCommonRarity } from '../engine/normalize';
 import { HouseMark } from './HouseMark';
 
 interface SkeletonTabProps {
@@ -68,7 +69,7 @@ export function SkeletonTab({
   }, [cards, issuesByCardId]);
 
   const commonNwoPass = useMemo(() => {
-    const commons = cards.filter((c) => c.statusCode === 'ACTIVE' && c.rarity === 'C');
+    const commons = cards.filter((c) => c.statusCode === 'ACTIVE' && isCommonRarity(c.rarity));
     if (commons.length === 0) return 100;
     const passing = commons.filter((c) => !(issuesByCardId.get(c.id) ?? []).some((i) => i.rule === 'NWO_CAP'));
     return Math.round((passing.length / commons.length) * 100);

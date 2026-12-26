@@ -22,7 +22,8 @@
   <a href="#04-architecture--dsl-pipeline">Architecture</a> ·
   <a href="#05-core-functions--workflows">Workflows</a> ·
   <a href="#06-roadmap--five-signets-integration">Five Signets Bridge</a> ·
-  <a href="#08-changelog--ongoing-updates">Changelog</a>
+  <a href="#08-code-review--audit-report-2026-12-26">Audit</a> ·
+  <a href="#09-changelog--ongoing-updates">Changelog</a>
 </p>
 
 </div>
@@ -178,7 +179,8 @@ src/
 │   ├── presets.ts                  FIVE_SIGNETS, MTG, LORCANA & CUSTOM configs/weights
 │   └── starterSkeleton.ts          32-card Five Signets seed + 100/500 pool expander
 ├── engine/
-│   ├── catalogHash.ts              Canonical key-sorted SHA-256 & snapshot diff engine
+│   ├── catalogHash.ts              Canonical key-sorted SHA-256 wrapper & snapshot diff engine
+│   ├── normalize.ts                Shared rarity (`C`/`COMMON`) & keyword token normalization
 │   ├── dslValidator.ts             Parity checker, auto-compiler & RulesEngine executor
 │   └── powerAndSim.ts              Power audit, Fix Solver, Mulberry32 sim & test gen
 └── components/
@@ -253,7 +255,44 @@ npm run build           # production bundle
 
 ---
 
-## 08. Changelog & Ongoing Updates
+## 08. Code Review & Audit Report (2026-12-26)
+
+Status: **Fixes 1–4 resolved and verified** (`tsc --noEmit` 0 errors · `edgeCases.test.ts` 5/5 passing · production build green)
+
+### High Priority Findings (Resolved)
+1. **Incompatible SHA-256 catalog hashers** (`src/engine/catalogHash.ts` vs `src/validators/cardValidator.ts`) — **FIXED**
+   - Previously `catalogHash.ts` returned raw 64-char hex (excluding `id`, `rulesText`, `flavorNote`) while `cardValidator.ts` returned `sha256:<hex>` (excluding only `cardCatalogHash`).
+   - *Resolution:* `src/engine/catalogHash.ts` now delegates `computeCardCatalogHash()` (over `ACTIVE` cards) and `canonicalCatalogPayload()` directly to `src/validators/cardValidator.ts`, producing identical `sha256:<64-hex>` digests (`src/App.tsx` displays `catalogHash.slice(0, 17)` with full hash tooltip).
+   - *Verified:* Both hashers emit `sha256:c7d2db19a621b899f5d6f6e2f66bfc48c466c46c318c2be91bfcad628e77c724` on the 32-card active starter catalog.
+2. **Rarity & keyword format mismatch (`COMMON` vs `C`, `CLUE_LOCK` vs `Clue-Lock`)** — **FIXED**
+   - Previously `dslValidator.ts` checked short codes (`C`/`U`/`R`/`M`), `cardValidator.ts` checked `rarity === 'COMMON'`, `powerAndSim.ts` matched keywords case-sensitively without separator normalization, and `CardDetailDrawer.tsx` only matched short rarity codes.
+   - *Resolution:* Added shared `src/engine/normalize.ts` (`normalizeKeywordToken()`, `normalizeRarityCode()`, `isCommonRarity()`) and adopted it across `cardValidator.ts`, `dslValidator.ts`, `powerAndSim.ts`, `CardDetailDrawer.tsx`, and `SkeletonTab.tsx`.
+   - *Verified:* Both validators flag `NWO_CAP:ERROR` on `rarity: 'COMMON'` and `rarity: 'C'` with `{ comprehension: 2, board: 2, strategic: 2 }`. `computePowerAudit()` now scores `['CLUE_LOCK', 'CIPHER_SHIFT']` at exact `Keywords (2.9)` (`1.8 + 1.1`), not `2.0`.
+3. **`src/validators/edgeCases.test.ts` TypeScript & assertion mismatch (4 errors)** — **FIXED**
+   - Previously referenced `ValidationIssue.code` (`EMPTY_KEYWORD_EFFECTS`, `MISSING_KEYWORD_PARITY`, `NWO_COMMON_EXCEEDED`) instead of `ValidationIssue.rule`.
+   - *Resolution:* Updated assertions to `i.rule` with `'EMPTY_EFFECTS'`, `'KEYWORD_PARITY'`, and `'NWO_CAP'`.
+   - *Verified:* `npx tsx --test src/validators/edgeCases.test.ts` passes **5/5**; `tsc --noEmit` exits **0**.
+4. **Test Harness `cardCode` collision** (`src/components/StudioTab.tsx`) — **FIXED**
+   - *Resolution:* `handleCommitTestCard()` now deduplicates `cardCode` (case-insensitive alphanumeric) against all existing cards, assigning the next open `[RarityCode][FactionCode][Slot]` code and labeling the reassignment in the action log/toast.
+
+### Medium Priority Backlog (Logged for Next Session)
+5. **`executeDeclarativeEffects()` `neq` operator** (`src/engine/dslValidator.ts`) — `actual !== cond.value || typeof actual === 'string'` evaluates `true` for equal string operands.
+6. **`Fix Suggestions` metadata sync** (`src/engine/powerAndSim.ts`) — Keyword/effect-step fixes should optionally append text to `rulesText` and respect strict NWO Common caps.
+7. **`runBotSimulation()` map keying** (`src/engine/powerAndSim.ts`) — Key `cardStats` by `card.id` instead of `card.cardCode` to avoid merging stats if duplicate codes exist.
+8. **Strict validator parity checks** (`src/validators/cardValidator.ts`) — Add prohibited code-token scan and duplicate active `cardCode` checks.
+9. **Starter Commons vs. strict `1/1/2` NWO cap** *(newly surfaced by Fix #2)* — Now that `cardValidator.ts` recognizes `rarity: 'C'`, 3 pre-existing starter commons (`CS04` `1/2/1`, `CL03` `2/1/1`, `CC03` `2/2/1`) pass preset `dslValidator.ts` (`0` errors across 32/100/500 pools) but trigger strict `cardValidator.ts` `NWO_CAP:ERROR` (`max 1/1/2`). Align starter NWO scores or preset caps in a follow-up pass.
+
+### Verified Clean
+- Vite production build compiles cleanly; `tsc --noEmit` exits with `0` errors; Express server runs on port 3000.
+- `edgeCases.test.ts`: 5/5 passing.
+- Starter 32-card skeleton and 100/500 expansions: `0` blocking `dslValidator` errors.
+- Zero `dangerouslySetInnerHTML`, `innerHTML`, `eval`/`new Function`, `window.alert`, or `window.open`.
+- `GEMINI_API_KEY` stays strictly server-side with `User-Agent: 'aistudio-build'` configured in both `server.ts` and `src/generators/cardGenerator.ts`.
+- Both animated SVG illustrations validate as well-formed XML with `prefers-reduced-motion` support.
+
+---
+
+## 09. Changelog & Ongoing Updates
 
 *Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Add new dated entries under **Unreleased** or tag a release when promoting a new `engineVersion` / `cardCatalogHash`.*
 
@@ -267,6 +306,16 @@ npm run build           # production bundle
 
 ---
 
+### [2.4.3] — 2026-12-26
+#### Added
+- **Shared Normalization Helper (`src/engine/normalize.ts`)**: Added `normalizeKeywordToken()`, `normalizeRarityCode()`, and `isCommonRarity()` to guarantee consistent rarity and keyword handling across validators, power audits, simulator rules, and UI controls.
+- **Code Review & Audit Report (`README.md`)**: Logged full 2026-12-26 engineering audit report, verified resolutions for Fixes 1–4, and tracked remaining medium-priority backlog items.
+#### Fixed
+- **Unified SHA-256 Catalog Hasher (Fix #1)**: Delegated `src/engine/catalogHash.ts` to `src/validators/cardValidator.ts` (`sha256:<64-hex>` canonical digest excluding only `cardCatalogHash`), eliminating manifest hash drift between Studio exports and the Five Signets runtime validator. Updated toolbar digest preview in `src/App.tsx`.
+- **Cross-Module Rarity & Keyword Parity (Fix #2)**: Adopted `src/engine/normalize.ts` across `cardValidator.ts`, `dslValidator.ts`, `powerAndSim.ts`, `CardDetailDrawer.tsx`, and `SkeletonTab.tsx` so `COMMON`/`C` share NWO enforcement and `CLUE_LOCK`/`CIPHER_SHIFT` receive exact catalog weights (`1.8`/`1.1`).
+- **`edgeCases.test.ts` Schema Alignment (Fix #3)**: Updated 4 assertions from `ValidationIssue.code` to `ValidationIssue.rule` (`EMPTY_EFFECTS`, `KEYWORD_PARITY`, `NWO_CAP`). All `5/5` tests and `tsc --noEmit` pass cleanly.
+- **Test Harness `cardCode` Deduplication (Fix #4)**: Updated `handleCommitTestCard()` in `src/components/StudioTab.tsx` to assign the next available `[Rarity][Faction][Slot]` code if a generated card collides with an existing catalog code.
+
 ### [2.4.2] — 2026-12-26
 #### Added
 - **Verified Fix Suggestions Column (`Balance Lab`)**: Added `generateUnderpoweredFixSuggestions()` in `src/engine/powerAndSim.ts` producing closed-form, re-verified `COST`, `STATS`, `CLUE`, `KEYWORD` (auto-compiling `KEYWORD_GUARD` parity), and `EFFECT_STEP` fixes with exact inline formulas, expandable alternatives, and 1-click **Apply** wired to undo history and SHA-256 re-hashing.
@@ -278,7 +327,7 @@ npm run build           # production bundle
 #### Fixed
 - Fixed `ValidationIssue` property access in `src/generators/cardGenerator.ts` (`i.code` → `i.rule`) so retry feedback includes exact rule names and compiles cleanly under strict TypeScript.
 - Added required `User-Agent: 'aistudio-build'` `httpOptions` header in `src/generators/cardGenerator.ts`.
-- *Known pre-existing notice:* `src/validators/edgeCases.test.ts` still references `ValidationIssue.code` instead of `rule` (left untouched pending test-suite sync).
+- *Known pre-existing notice:* `src/validators/edgeCases.test.ts` still references `ValidationIssue.code` instead of `rule` (resolved in `[2.4.3]`).
 
 ### [2.4.0] — 2026-12-26
 #### Added

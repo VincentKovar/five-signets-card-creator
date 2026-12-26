@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, RotateCcw, Scissors, Trash2, Wrench, X } from 'lucide-react';
 import { CardDefinition, DevStatusCode, PresetConfig, ValidationIssue } from '../types/cardDsl';
 import { autoCompileKeywordEffects } from '../engine/dslValidator';
+import { normalizeKeywordToken, normalizeRarityCode } from '../engine/normalize';
 import { computePowerAudit } from '../engine/powerAndSim';
 import { HouseMark } from './HouseMark';
 
@@ -47,10 +48,13 @@ export function CardDetailDrawer({
   const audit = computePowerAudit(draft, preset);
 
   const toggleKeyword = (kw: string) => {
+    const targetToken = normalizeKeywordToken(kw);
     setDraft((prev) => {
       if (!prev) return prev;
-      const exists = prev.keywords.includes(kw);
-      const nextKws = exists ? prev.keywords.filter((k) => k !== kw) : [...prev.keywords, kw];
+      const exists = prev.keywords.some((k) => normalizeKeywordToken(k) === targetToken);
+      const nextKws = exists
+        ? prev.keywords.filter((k) => normalizeKeywordToken(k) !== targetToken)
+        : [...prev.keywords, kw];
       const nextCard = { ...prev, keywords: nextKws };
       return exists ? nextCard : autoCompileKeywordEffects(nextCard, preset);
     });
@@ -192,7 +196,7 @@ export function CardDetailDrawer({
             <label className="block">
               <span className="text-xs font-medium text-[#8B98AC]">Rarity</span>
               <select
-                value={draft.rarity}
+                value={normalizeRarityCode(draft.rarity)}
                 onChange={(e) => setDraft({ ...draft, rarity: e.target.value })}
                 className="mt-1 w-full rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-2 text-sm text-[#F1F5F9] focus:border-[#D4A14A] focus:outline-none"
               >
@@ -291,7 +295,9 @@ export function CardDetailDrawer({
             <span className="text-xs font-medium text-[#8B98AC]">Catalog Keywords (auto-compiles KEYWORD_GUARD)</span>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {preset.keywords.map((kw) => {
-                const active = draft.keywords.includes(kw.name);
+                const active = draft.keywords.some(
+                  (k) => normalizeKeywordToken(k) === normalizeKeywordToken(kw.name)
+                );
                 return (
                   <button
                     key={kw.name}

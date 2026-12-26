@@ -1,4 +1,5 @@
 import { CardDefinition, DslEffect, PresetConfig, ValidationIssue } from '../types/cardDsl';
+import { normalizeKeywordToken, normalizeRarityCode } from './normalize';
 
 const FORBIDDEN_CODE_PATTERNS = /\b(eval|Function|new\s+Function|setTimeout|setInterval|__proto__|constructor\s*\(|import\s*\(|require\s*\(|window\.|document\.|process\.)\b/;
 
@@ -14,15 +15,20 @@ export function evaluateKeywordParityForCard(
   const unguardedKeywords: string[] = [];
 
   for (const kw of card.keywords) {
-    const catalogEntry = preset.keywords.find((k) => k.name.toLowerCase() === kw.toLowerCase());
+    const kwToken = normalizeKeywordToken(kw);
+    const catalogEntry = preset.keywords.find(
+      (k) => normalizeKeywordToken(k.name) === kwToken
+    );
     if (!catalogEntry) {
       // Custom keyword still requires a matching KEYWORD_GUARD modifier + action
       const hasCustomGuard = card.effects.some(
         (eff) =>
           eff.modifiers.some(
-            (m) => m.kind === 'KEYWORD_GUARD' && String(m.payload.keyword ?? '').toLowerCase() === kw.toLowerCase()
+            (m) =>
+              m.kind === 'KEYWORD_GUARD' &&
+              normalizeKeywordToken(String(m.payload.keyword ?? '')) === kwToken
           ) &&
-          eff.actions.some((a) => String(a.keyword ?? '').toLowerCase() === kw.toLowerCase())
+          eff.actions.some((a) => normalizeKeywordToken(String(a.keyword ?? '')) === kwToken)
       );
       if (!hasCustomGuard) {
         unguardedKeywords.push(kw);
@@ -30,17 +36,18 @@ export function evaluateKeywordParityForCard(
       continue;
     }
 
+    const catalogToken = normalizeKeywordToken(catalogEntry.name);
     const hasGuard = card.effects.some(
       (eff) =>
         eff.modifiers.some(
           (m) =>
             m.kind === 'KEYWORD_GUARD' &&
-            String(m.payload.keyword ?? '').toLowerCase() === catalogEntry.name.toLowerCase() &&
-            Boolean(m.payload.guard)
+            normalizeKeywordToken(String(m.payload.keyword ?? '')) === catalogToken &&
+            Boolean(m.payload.guard || m.payload.active || m.payload.taxAmount !== undefined)
         ) &&
         eff.actions.some(
           (a) =>
-            String(a.keyword ?? '').toLowerCase() === catalogEntry.name.toLowerCase() ||
+            normalizeKeywordToken(String(a.keyword ?? '')) === catalogToken ||
             a.type.length > 0
         )
     );
@@ -146,7 +153,10 @@ export function validateCard(
   }
 
   // NWO Complexity Caps
-  const rarityDef = preset.rarities.find((r) => r.code === card.rarity || r.id === card.rarity);
+  const normalizedRarity = normalizeRarityCode(card.rarity);
+  const rarityDef = preset.rarities.find(
+    (r) => normalizeRarityCode(r.code) === normalizedRarity || normalizeRarityCode(r.id) === normalizedRarity
+  );
   if (rarityDef) {
     const total = card.nwoComplexity.comprehension + card.nwoComplexity.board + card.nwoComplexity.strategic;
     const peak = Math.max(card.nwoComplexity.comprehension, card.nwoComplexity.board, card.nwoComplexity.strategic);
@@ -235,7 +245,8 @@ export function autoCompileKeywordEffects(card: CardDefinition, preset: PresetCo
   const parity = evaluateKeywordParityForCard(card, preset);
 
   for (const missingKw of [...parity.missingKeywords, ...parity.unguardedKeywords]) {
-    const entry = preset.keywords.find((k) => k.name.toLowerCase() === missingKw.toLowerCase());
+    const missingToken = normalizeKeywordToken(missingKw);
+    const entry = preset.keywords.find((k) => normalizeKeywordToken(k.name) === missingToken);
     if (entry) {
       existingEffects.push(structuredClone(entry.defaultEffect));
     } else {
