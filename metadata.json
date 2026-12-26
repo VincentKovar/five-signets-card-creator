@@ -1,0 +1,6 @@
+{
+  "name": "Signets & Bolts Studio",
+  "description": "TCG card-creation and set-balancing workbench implementing Mark Rosewater's Nuts & Bolts framework with versioned declarative DSL export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

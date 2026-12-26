@@ -1,0 +1,227 @@
+import type {
+  CardDefinition,
+  CatalogValidationReport,
+  DslEffect,
+  FiveSignetsKeyword,
+  ValidationIssue,
+} from '../types/cardDsl';
+
+const FIVE_SIGNETS_KEYWORDS = new Set<FiveSignetsKeyword>([
+  'WARD',
+  'EVASIVE',
+  'RUSH',
+  'SENTINEL',
+  'CIPHER_SHIFT',
+  'RESONANCE',
+  'CLUE_LOCK',
+]);
+
+const CARD_CODE_REGEX = /^[A-Z]{1,3}[0-9]{2,3}$/;
+
+function normalizeKeyword(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
+}
+
+function effectSatisfiesKeyword(effect: DslEffect, keyword: string): boolean {
+  const matchesModifier = effect.modifiers.some((mod) => {
+    if (mod.kind !== 'KEYWORD_GUARD' && mod.kind !== 'STAT') return false;
+    const payloadKw = mod.payload.keyword;
+    return typeof payloadKw === 'string' && normalizeKeyword(payloadKw) === keyword;
+  });
+
+  const matchesAction = effect.actions.some((act) => {
+    if (!act.keyword) return false;
+    return normalizeKeyword(act.keyword) === keyword;
+  });
+
+  return matchesModifier || matchesAction;
+}
+
+function hasAnyExecutablePayload(card: CardDefinition): boolean {
+  return card.effects.some(
+    (eff) => eff.actions.length > 0 || eff.modifiers.length > 0
+  );
+}
+
+/**
+ * Validates a single card against Five Signets / Rosewater NWO rules.
+ * Pure function: does not mutate input or perform I/O.
+ */
+export function validateCard(card: CardDefinition): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const code = card.cardCode || card.id;
+
+  if (!card.engineVersion || card.engineVersion.trim() === '') {
+    issues.push({
+      code: 'MISSING_ENGINE_VERSION',
+      severity: 'ERROR',
+      cardId: card.id,
+      cardCode: code,
+      message: 'Card is missing engineVersion for deterministic replay pinning.',
+    });
+  }
+
+  if (!CARD_CODE_REGEX.test(card.cardCode)) {
+    issues.push({
+      code: 'INVALID_CARD_CODE',
+      severity: 'WARN',
+      cardId: card.id,
+      cardCode: code,
+      message: `Card code "${card.cardCode}" does not match [PREFIX][NN] (e.g., CS01, UL04).`,
+    });
+  }
+
+  if (!Number.isFinite(card.cost) || card.cost < 0) {
+    issues.push({
+      code: 'INVALID_COST',
+      severity: 'ERROR',
+      cardId: card.id,
+      cardCode: code,
+      message: `Invalid cost (${card.cost}); must be a non-negative finite number.`,
+    });
+  }
+
+  if (card.formats.length === 0) {
+    issues.push({
+      code: 'MISSING_FORMATS',
+      severity: 'WARN',
+      cardId: card.id,
+      cardCode: code,
+      message: 'Card declares no format tags (e.g., STARTER, ARENA_STANDARD).',
+    });
+  }
+
+  if (
+    card.cardType === 'UNIT' &&
+    card.statusCode === 'ACTIVE' &&
+    (card.power === undefined || card.toughness === undefined)
+  ) {
+    issues.push({
+      code: 'UNIT_MISSING_STATS',
+      severity: 'ERROR',
+      cardId: card.id,
+      cardCode: code,
+      message: 'Active UNIT card must define both power and toughness.',
+    });
+  }
+
+  // Block empty keyword effects & enforce keyword parity
+  const normalizedKeywords = card.keywords.map(normalizeKeyword).filter(Boolean);
+  if (normalizedKeywords.length > 0 && !hasAnyExecutablePayload(card)) {
+    issues.push({
+      code: 'EMPTY_KEYWORD_EFFECTS',
+      severity: 'ERROR',
+      cardId: card.id,
+      cardCode: code,
+      message: `Keywords [${normalizedKeywords.join(', ')}] present, but effects contain no executable actions or modifiers.`,
+    });
+  } else {
+    for (const kw of normalizedKeywords) {
+      const covered = card.effects.some((eff) => effectSatisfiesKeyword(eff, kw));
+      if (!covered) {
+        const isCatalog = FIVE_SIGNETS_KEYWORDS.has(kw as FiveSignetsKeyword);
+        issues.push({
+          code: 'MISSING_KEYWORD_PARITY',
+          severity: isCatalog ? 'ERROR' : 'WARN',
+          cardId: card.id,
+          cardCode: code,
+          message: `Keyword "${kw}" has no matching modifier or action binding in effects[].`,
+        });
+      }
+    }
+  }
+
+  // New World Order (NWO) guardrails for Commons
+  const isCommon = card.rarity.trim().toUpperCase() === 'COMMON';
+  if (isCommon && card.statusCode === 'ACTIVE') {
+    const { comprehension, board, strategic } = card.nwoComplexity;
+    if (comprehension > 1 || board > 1 || strategic > 2) {
+      issues.push({
+        code: 'NWO_COMMON_EXCEEDED',
+        severity: 'ERROR',
+        cardId: card.id,
+        cardCode: code,
+        message: `Common exceeds NWO caps (got comp=${comprehension}, board=${board}, strat=${strategic}; max 1/1/2).`,
+      });
+    }
+  }
+
+  return issues;
+}
+
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalize);
+  }
+  if (value !== null && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort()) {
+      if (record[key] !== undefined) {
+        sorted[key] = canonicalize(record[key]);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+/**
+ * Produces canonical JSON excluding volatile cardCatalogHash so diffs reflect
+ * rules/metadata changes rather than self-referential hash churn.
+ */
+export function serializeCanonicalCatalog(cards: readonly CardDefinition[]): string {
+  const sorted = [...cards]
+    .sort((a, b) => a.cardCode.localeCompare(b.cardCode) || a.id.localeCompare(b.id))
+    .map((card) => {
+      const { cardCatalogHash: _ignored, ...rest } = card;
+      return canonicalize(rest);
+    });
+  return JSON.stringify(sorted);
+}
+
+async function sha256Hex(canonicalJson: string): Promise<string> {
+  const bytes = new TextEncoder().encode(canonicalJson);
+
+  if (globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  // Node.js fallback without static import so browser bundles stay clean
+  const nodeCrypto = await import('node:crypto');
+  return nodeCrypto.createHash('sha256').update(bytes).digest('hex');
+}
+
+export async function computeCardCatalogHash(
+  cards: readonly CardDefinition[]
+): Promise<string> {
+  const canonical = serializeCanonicalCatalog(cards);
+  const hex = await sha256Hex(canonical);
+  return `sha256:${hex}`;
+}
+
+export async function validateCatalog(
+  cards: readonly CardDefinition[]
+): Promise<CatalogValidationReport> {
+  const errors: ValidationIssue[] = [];
+  const warnings: ValidationIssue[] = [];
+
+  for (const card of cards) {
+    for (const issue of validateCard(card)) {
+      if (issue.severity === 'ERROR') errors.push(issue);
+      else warnings.push(issue);
+    }
+  }
+
+  const cardCatalogHash = await computeCardCatalogHash(cards);
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+    cardCatalogHash,
+  };
+}
