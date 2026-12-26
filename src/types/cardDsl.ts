@@ -1,3 +1,14 @@
+export type FiveSignetsKeyword =
+  | 'WARD'
+  | 'EVASIVE'
+  | 'RUSH'
+  | 'SENTINEL'
+  | 'CIPHER_SHIFT'
+  | 'RESONANCE'
+  | 'CLUE_LOCK';
+
+export type DslCondition = DslEffect['conditions'][number];
+
 export type SystemPreset = 'FIVE_SIGNETS' | 'MTG' | 'LORCANA' | 'CUSTOM';
 export type DevStatusCode = 'ACTIVE' | 'NOTE_00' | 'CANDIDATE_88' | 'CUT_99';
 export type TriggerKind = 'ON_PLAY' | 'ON_CRACK' | 'ON_INTERCEPT' | 'ON_TURN_START' | 'REPLACEMENT' | 'STATIC';

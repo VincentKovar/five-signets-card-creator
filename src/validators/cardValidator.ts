@@ -1,10 +1,17 @@
 import type {
   CardDefinition,
-  CatalogValidationReport,
   DslEffect,
   FiveSignetsKeyword,
   ValidationIssue,
+  ValidationSeverity,
 } from '../types/cardDsl';
+
+export interface CatalogValidationReport {
+  valid: boolean;
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+  cardCatalogHash: string;
+}
 
 const FIVE_SIGNETS_KEYWORDS = new Set<FiveSignetsKeyword>([
   'WARD',
@@ -43,52 +50,73 @@ function hasAnyExecutablePayload(card: CardDefinition): boolean {
   );
 }
 
+function makeIssue(
+  card: CardDefinition,
+  rule: ValidationIssue['rule'],
+  severity: ValidationSeverity,
+  message: string,
+  fixable = false
+): ValidationIssue {
+  return {
+    cardId: card.id,
+    cardCode: card.cardCode || card.id,
+    cardName: card.name || card.cardCode || card.id,
+    rule,
+    severity,
+    message,
+    fixable,
+  };
+}
+
 /**
  * Validates a single card against Five Signets / Rosewater NWO rules.
  * Pure function: does not mutate input or perform I/O.
  */
 export function validateCard(card: CardDefinition): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const code = card.cardCode || card.id;
 
   if (!card.engineVersion || card.engineVersion.trim() === '') {
-    issues.push({
-      code: 'MISSING_ENGINE_VERSION',
-      severity: 'ERROR',
-      cardId: card.id,
-      cardCode: code,
-      message: 'Card is missing engineVersion for deterministic replay pinning.',
-    });
+    issues.push(
+      makeIssue(
+        card,
+        'REQUIRED_FIELD',
+        'ERROR',
+        'Card is missing engineVersion for deterministic replay pinning.'
+      )
+    );
   }
 
   if (!CARD_CODE_REGEX.test(card.cardCode)) {
-    issues.push({
-      code: 'INVALID_CARD_CODE',
-      severity: 'WARN',
-      cardId: card.id,
-      cardCode: code,
-      message: `Card code "${card.cardCode}" does not match [PREFIX][NN] (e.g., CS01, UL04).`,
-    });
+    issues.push(
+      makeIssue(
+        card,
+        'REQUIRED_FIELD',
+        'WARN',
+        `Card code "${card.cardCode}" does not match [PREFIX][NN] (e.g., CS01, UL04).`
+      )
+    );
   }
 
   if (!Number.isFinite(card.cost) || card.cost < 0) {
-    issues.push({
-      code: 'INVALID_COST',
-      severity: 'ERROR',
-      cardId: card.id,
-      cardCode: code,
-      message: `Invalid cost (${card.cost}); must be a non-negative finite number.`,
-    });
+    issues.push(
+      makeIssue(
+        card,
+        'REQUIRED_FIELD',
+        'ERROR',
+        `Invalid cost (${card.cost}); must be a non-negative finite number.`
+      )
+    );
   }
 
   if (card.formats.length === 0) {
-    issues.push({
-      code: 'MISSING_FORMATS',
-      severity: 'WARN',
-      cardId: card.id,
-      cardCode: code,
-      message: 'Card declares no format tags (e.g., STARTER, ARENA_STANDARD).',
-    });
+    issues.push(
+      makeIssue(
+        card,
+        'REQUIRED_FIELD',
+        'WARN',
+        'Card declares no format tags (e.g., STARTER, ARENA_STANDARD).'
+      )
+    );
   }
 
   if (
@@ -96,53 +124,57 @@ export function validateCard(card: CardDefinition): ValidationIssue[] {
     card.statusCode === 'ACTIVE' &&
     (card.power === undefined || card.toughness === undefined)
   ) {
-    issues.push({
-      code: 'UNIT_MISSING_STATS',
-      severity: 'ERROR',
-      cardId: card.id,
-      cardCode: code,
-      message: 'Active UNIT card must define both power and toughness.',
-    });
+    issues.push(
+      makeIssue(
+        card,
+        'REQUIRED_FIELD',
+        'ERROR',
+        'Active UNIT card must define both power and toughness.'
+      )
+    );
   }
 
-  // Block empty keyword effects & enforce keyword parity
   const normalizedKeywords = card.keywords.map(normalizeKeyword).filter(Boolean);
   if (normalizedKeywords.length > 0 && !hasAnyExecutablePayload(card)) {
-    issues.push({
-      code: 'EMPTY_KEYWORD_EFFECTS',
-      severity: 'ERROR',
-      cardId: card.id,
-      cardCode: code,
-      message: `Keywords [${normalizedKeywords.join(', ')}] present, but effects contain no executable actions or modifiers.`,
-    });
+    issues.push(
+      makeIssue(
+        card,
+        'EMPTY_EFFECTS',
+        'ERROR',
+        `Keywords [${normalizedKeywords.join(', ')}] present, but effects contain no executable actions or modifiers.`,
+        true
+      )
+    );
   } else {
     for (const kw of normalizedKeywords) {
       const covered = card.effects.some((eff) => effectSatisfiesKeyword(eff, kw));
       if (!covered) {
         const isCatalog = FIVE_SIGNETS_KEYWORDS.has(kw as FiveSignetsKeyword);
-        issues.push({
-          code: 'MISSING_KEYWORD_PARITY',
-          severity: isCatalog ? 'ERROR' : 'WARN',
-          cardId: card.id,
-          cardCode: code,
-          message: `Keyword "${kw}" has no matching modifier or action binding in effects[].`,
-        });
+        issues.push(
+          makeIssue(
+            card,
+            'KEYWORD_PARITY',
+            isCatalog ? 'ERROR' : 'WARN',
+            `Keyword "${kw}" has no matching modifier or action binding in effects[].`,
+            true
+          )
+        );
       }
     }
   }
 
-  // New World Order (NWO) guardrails for Commons
   const isCommon = card.rarity.trim().toUpperCase() === 'COMMON';
   if (isCommon && card.statusCode === 'ACTIVE') {
     const { comprehension, board, strategic } = card.nwoComplexity;
     if (comprehension > 1 || board > 1 || strategic > 2) {
-      issues.push({
-        code: 'NWO_COMMON_EXCEEDED',
-        severity: 'ERROR',
-        cardId: card.id,
-        cardCode: code,
-        message: `Common exceeds NWO caps (got comp=${comprehension}, board=${board}, strat=${strategic}; max 1/1/2).`,
-      });
+      issues.push(
+        makeIssue(
+          card,
+          'NWO_CAP',
+          'ERROR',
+          `Common exceeds NWO caps (got comp=${comprehension}, board=${board}, strat=${strategic}; max 1/1/2).`
+        )
+      );
     }
   }
 
@@ -190,7 +222,6 @@ async function sha256Hex(canonicalJson: string): Promise<string> {
       .join('');
   }
 
-  // Node.js fallback without static import so browser bundles stay clean
   const nodeCrypto = await import('node:crypto');
   return nodeCrypto.createHash('sha256').update(bytes).digest('hex');
 }
