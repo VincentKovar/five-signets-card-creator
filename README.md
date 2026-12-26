@@ -42,7 +42,7 @@ It defaults to **Five Signets** (a 20-Clue, Wax-economy digital TCG spanning Hou
 
 ## 01. Origins & Design Philosophy
 
-Signets & Bolts Studio grew out of two real-world realities:
+Signets & Bolts Studio grew out of two real-world concepts:
 
 1. **Mark Rosewater's *Nuts & Bolts* & *New World Order*** — Decades of professional TCG set architecture teach that great sets are built inside intentional constraints: balanced slot ratios (~50% creatures/agents to ~50% non-unit answers/supports), deliberate faction asymmetry around a mean, temporary development buckets (`00` notes, `88` candidates, `99` cuts), and complexity caps at common so new players aren't crushed by board-state math.
 2. **Digital Production Failure Modes** — On a 500+ card digital TCG, the most expensive bugs rarely come from art or copy. They come from *silent drift*: a card text lists `Ward` or `Clue-Lock` with an empty `effects[]` array, an AI draft invents an unimplemented keyword, a common slips in with three nested triggers, or a replay breaks because nobody pinned which catalog version generated a match.
@@ -93,7 +93,7 @@ $$\Delta(c) = \text{Actual}(c) - \text{Expected}(c)$$
 | **Five Signets** | Wax · 20 Clues | `1.4` | `2.00` | `1.00 / 0.90` | `1.80` | `0.65` | $\le -2.0$ | $\ge +2.0$ | $\ge +3.6$ |
 | **Magic: The Gathering** | Mana · 20 Life | `1.2` | `2.10` | `1.10 / 0.90` | `1.50` | `0.70` | $\le -2.2$ | $\ge +2.1$ | $\ge +3.8$ |
 | **Disney Lorcana** | Ink · 20 Lore | `1.0` | `2.25` | `0.90 / 0.85` | `1.90` | `0.65` | $\le -2.0$ | $\ge +2.0$ | $\ge +3.5$ |
-| **Custom TCG** | Energy · 15 VP | `1.2` | `2.00` | `1.00 / 1.00` | `1.80` | `0.60` | $\le -2.0$ | $\ge +2.0$ | $\ge +3.5$ |
+| **Other Custom TCG** | Energy · 15 VP | `1.2` | `2.00` | `1.00 / 1.00` | `1.80` | `0.60` | $\le -2.0$ | $\ge +2.0$ | $\ge +3.5$ |
 
 > **`BALANCED`** is the open interval strictly between `underpoweredDelta` and `pushedDelta`.
 
