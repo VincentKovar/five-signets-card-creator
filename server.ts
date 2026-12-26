@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import { getPresetConfig } from './src/data/presets';
 import { CardDefinition, SystemPreset } from './src/types/cardDsl';
 import { autoCompileKeywordEffects } from './src/engine/dslValidator';
+import { generateValidatedCard } from './src/generators/cardGenerator';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -480,6 +481,48 @@ Design brief: ${userPrompt}`,
     };
 
     res.json({ mechanic });
+  } catch (err) {
+    const formatted = formatGeminiError(err);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+app.post('/api/test-generate-card', async (req: Request, res: Response) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    res.status(503).json({
+      error: 'Gemini API key is not configured. Please add GEMINI_API_KEY in Settings > Secrets.',
+    });
+    return;
+  }
+
+  try {
+    const body = req.body as {
+      brief?: string;
+      engineVersion?: string;
+      houseOrColor?: string;
+      rarity?: string;
+    };
+
+    const brief = String(body.brief || '').trim().slice(0, 600);
+    if (!brief) {
+      res.status(400).json({ error: 'Please provide a brief for the test card.' });
+      return;
+    }
+
+    const engineVersion = String(body.engineVersion || '2.4.0').trim().slice(0, 32);
+    const houseOrColor = body.houseOrColor ? String(body.houseOrColor).trim().toUpperCase().slice(0, 32) : undefined;
+    const rarity = body.rarity ? String(body.rarity).trim().toUpperCase().slice(0, 32) : undefined;
+
+    const result = await generateValidatedCard({
+      apiKey,
+      brief,
+      engineVersion,
+      houseOrColor,
+      rarity,
+    });
+
+    res.json(result);
   } catch (err) {
     const formatted = formatGeminiError(err);
     res.status(formatted.status).json({ error: formatted.message });

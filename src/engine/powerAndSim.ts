@@ -9,7 +9,24 @@ import {
   SimFactionResult,
   SimResult,
 } from '../types/cardDsl';
-import { executeDeclarativeEffects } from './dslValidator';
+import { autoCompileKeywordEffects, executeDeclarativeEffects } from './dslValidator';
+
+export interface FixSuggestion {
+  id: string;
+  kind: 'COST' | 'STATS' | 'CLUE' | 'KEYWORD' | 'EFFECT_STEP';
+  label: string;
+  formula: string;
+  beforeActual: number;
+  beforeExpected: number;
+  beforeDelta: number;
+  afterActual: number;
+  afterExpected: number;
+  afterDelta: number;
+  afterVerdict: PowerVerdict;
+  distanceFromZero: number;
+  provenBalanced: boolean;
+  applyCard: CardDefinition;
+}
 
 export function computePowerAudit(card: CardDefinition, preset: PresetConfig): PowerAudit {
   const w = preset.powerWeights;
@@ -83,6 +100,213 @@ export function computePowerAudit(card: CardDefinition, preset: PresetConfig): P
     verdict,
     breakdown: parts.join(' + '),
   };
+}
+
+function fmtSigned(n: number): string {
+  const fixed = n.toFixed(2);
+  return n > 0 ? `+${fixed}` : fixed;
+}
+
+/**
+ * Generates mathematically traceable, closed-form fix suggestions for an
+ * UNDERPOWERED card. Every candidate mutation is re-verified through
+ * computePowerAudit() so before -> after deltas and verdicts are exact.
+ */
+export function generateUnderpoweredFixSuggestions(
+  card: CardDefinition,
+  preset: PresetConfig
+): FixSuggestion[] {
+  const base = computePowerAudit(card, preset);
+  if (base.verdict !== 'UNDERPOWERED') return [];
+
+  const w = preset.powerWeights;
+  const candidates: FixSuggestion[] = [];
+
+  const pushCandidate = (
+    kind: FixSuggestion['kind'],
+    label: string,
+    formula: string,
+    candidateCard: CardDefinition
+  ) => {
+    const after = computePowerAudit(candidateCard, preset);
+    candidates.push({
+      id: `${card.id}-${kind}-${label}`.replace(/\s+/g, '-').toLowerCase(),
+      kind,
+      label,
+      formula,
+      beforeActual: base.actual,
+      beforeExpected: base.expected,
+      beforeDelta: base.delta,
+      afterActual: after.actual,
+      afterExpected: after.expected,
+      afterDelta: after.delta,
+      afterVerdict: after.verdict,
+      distanceFromZero: Number(Math.abs(after.delta).toFixed(2)),
+      provenBalanced: after.verdict === 'BALANCED',
+      applyCard: candidateCard,
+    });
+  };
+
+  // 1. Cost reduction: lowers expected budget by d * budgetPerCost
+  if (card.cost >= 1) {
+    let bestCostDrop: { d: number; card: CardDefinition; after: PowerAudit } | null = null;
+    for (let d = 1; d <= card.cost; d++) {
+      const nextCard: CardDefinition = { ...card, cost: card.cost - d };
+      const after = computePowerAudit(nextCard, preset);
+      if (after.verdict === 'BALANCED') {
+        bestCostDrop = { d, card: nextCard, after };
+        break;
+      }
+      if (!bestCostDrop && after.delta > base.delta && after.verdict !== 'BROKEN') {
+        bestCostDrop = { d, card: nextCard, after };
+      }
+    }
+    if (bestCostDrop) {
+      const budgetShift = -(bestCostDrop.d * w.budgetPerCost);
+      pushCandidate(
+        'COST',
+        `Cost ${card.cost} → ${card.cost - bestCostDrop.d}`,
+        `Δbudget = -${bestCostDrop.d} × ${w.budgetPerCost.toFixed(2)} = ${fmtSigned(budgetShift)} (exp ${base.expected.toFixed(2)} → ${bestCostDrop.after.expected.toFixed(2)})`,
+        bestCostDrop.card
+      );
+    }
+  }
+
+  // 2. Stat bump (Units only): adds dp * powerStat + dt * toughnessStat
+  if (card.cardType === 'UNIT') {
+    const curP = card.power ?? 0;
+    const curT = card.toughness ?? 0;
+    let bestStats: { dp: number; dt: number; card: CardDefinition; after: PowerAudit } | null = null;
+
+    const pairs: Array<{ dp: number; dt: number }> = [];
+    for (let total = 1; total <= 6; total++) {
+      for (let dp = 0; dp <= total; dp++) {
+        const dt = total - dp;
+        if (Math.abs(dp - dt) <= 2) pairs.push({ dp, dt });
+      }
+    }
+
+    for (const { dp, dt } of pairs) {
+      const nextCard: CardDefinition = {
+        ...card,
+        power: curP + dp,
+        toughness: curT + dt,
+      };
+      const after = computePowerAudit(nextCard, preset);
+      if (after.verdict === 'BALANCED') {
+        if (
+          !bestStats ||
+          bestStats.after.verdict !== 'BALANCED' ||
+          dp + dt < bestStats.dp + bestStats.dt ||
+          (dp + dt === bestStats.dp + bestStats.dt &&
+            Math.abs(after.delta) < Math.abs(bestStats.after.delta))
+        ) {
+          bestStats = { dp, dt, card: nextCard, after };
+        }
+      }
+    }
+
+    if (bestStats) {
+      const gain = bestStats.dp * w.powerStat + bestStats.dt * w.toughnessStat;
+      const parts: string[] = [];
+      if (bestStats.dp > 0) parts.push(`${bestStats.dp}×${w.powerStat.toFixed(2)}P`);
+      if (bestStats.dt > 0) parts.push(`${bestStats.dt}×${w.toughnessStat.toFixed(2)}T`);
+      pushCandidate(
+        'STATS',
+        `Stats ${curP}/${curT} → ${curP + bestStats.dp}/${curT + bestStats.dt}`,
+        `Δactual = ${parts.join(' + ')} = ${fmtSigned(gain)} (act ${base.actual.toFixed(2)} → ${bestStats.after.actual.toFixed(2)})`,
+        bestStats.card
+      );
+    }
+  }
+
+  // 3. Clue value bump: adds dc * cluePoint
+  const curClue = card.clueValue ?? 0;
+  if (curClue < 4) {
+    for (let dc = 1; dc <= 4 - curClue; dc++) {
+      const nextCard: CardDefinition = { ...card, clueValue: curClue + dc };
+      const after = computePowerAudit(nextCard, preset);
+      if (after.verdict === 'BALANCED') {
+        const gain = dc * w.cluePoint;
+        pushCandidate(
+          'CLUE',
+          `Clues ${curClue} → ${curClue + dc}`,
+          `Δactual = +${dc} × ${w.cluePoint.toFixed(2)} = ${fmtSigned(gain)} (act ${base.actual.toFixed(2)} → ${after.actual.toFixed(2)})`,
+          nextCard
+        );
+        break;
+      }
+    }
+  }
+
+  // 4. Add a catalog keyword (respecting rarity cap & auto-compiling parity guards)
+  const rarityDef = preset.rarities.find((r) => r.code === card.rarity || r.id === card.rarity);
+  const maxKws = rarityDef?.maxKeywords ?? 3;
+  if (card.keywords.length < maxKws) {
+    const existingLower = new Set(card.keywords.map((k) => k.toLowerCase()));
+    let bestKw: { name: string; weight: number; card: CardDefinition; after: PowerAudit } | null = null;
+    for (const kw of preset.keywords) {
+      if (existingLower.has(kw.name.toLowerCase())) continue;
+      const compiled = autoCompileKeywordEffects(
+        { ...card, keywords: [...card.keywords, kw.name] },
+        preset
+      );
+      const after = computePowerAudit(compiled, preset);
+      if (after.verdict === 'BALANCED') {
+        if (!bestKw || Math.abs(after.delta) < Math.abs(bestKw.after.delta)) {
+          bestKw = { name: kw.name, weight: kw.powerWeight, card: compiled, after };
+        }
+      }
+    }
+    if (bestKw) {
+      pushCandidate(
+        'KEYWORD',
+        `Add ${bestKw.name}`,
+        `Δactual = +${bestKw.weight.toFixed(2)} keyword weight (auto-compiles KEYWORD_GUARD)`,
+        bestKw.card
+      );
+    }
+  }
+
+  // 5. Add non-keyword effect action step(s): adds n * effectStepWeight
+  const deficitToThreshold = base.expected + w.underpoweredDelta - base.actual;
+  const minStepsNeeded = Math.max(1, Math.ceil((deficitToThreshold + 0.01) / Math.max(0.05, w.effectStepWeight)));
+  if (minStepsNeeded <= 6) {
+    const targetEffectCard: CardDefinition = {
+      ...card,
+      effects: [
+        ...card.effects,
+        {
+          trigger: 'ON_PLAY',
+          conditions: [{ field: 'controller.deckSize', op: 'gte', value: 1 }],
+          duration: { kind: 'INSTANT' },
+          modifiers: [],
+          actions: Array.from({ length: minStepsNeeded }, (_, idx) => ({
+            type: idx % 2 === 0 ? 'DRAW_CARD' : 'GAIN_CLUES',
+            targetScope: 'SELF' as const,
+            amount: 1,
+          })),
+        },
+      ],
+    };
+    const afterEff = computePowerAudit(targetEffectCard, preset);
+    if (afterEff.verdict === 'BALANCED') {
+      const gain = minStepsNeeded * w.effectStepWeight;
+      pushCandidate(
+        'EFFECT_STEP',
+        `+${minStepsNeeded} effect step${minStepsNeeded === 1 ? '' : 's'}`,
+        `Δactual = +${minStepsNeeded} × ${w.effectStepWeight.toFixed(2)} = ${fmtSigned(gain)} (ON_PLAY draw/clue steps)`,
+        targetEffectCard
+      );
+    }
+  }
+
+  return candidates
+    .sort((a, b) => {
+      if (a.provenBalanced !== b.provenBalanced) return a.provenBalanced ? -1 : 1;
+      return a.distanceFromZero - b.distanceFromZero;
+    })
+    .slice(0, 4);
 }
 
 export interface SetAudits {

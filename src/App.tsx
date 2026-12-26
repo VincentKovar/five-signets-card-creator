@@ -403,6 +403,11 @@ export default function App() {
             preset={preset}
             catalogHash={catalogHash}
             onSelectCard={(card) => setSelectedCardId(card.id)}
+            onApplyFix={(updatedCard, label) => {
+              const nextCards = cards.map((c) => (c.id === updatedCard.id ? updatedCard : c));
+              commitCards(nextCards, label);
+              showNotice(`Applied ${label} — catalog hash updated.`);
+            }}
           />
         )}
 

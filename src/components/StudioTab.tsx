@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, Plus, Sparkles, Trash2, Wrench } from 'lucide-react';
-import { CardDefinition, MechanicDef, PresetConfig, TriggerKind } from '../types/cardDsl';
+import { AlertTriangle, CheckCircle2, FlaskConical, Loader2, Plus, Sparkles, Trash2, Wrench, X } from 'lucide-react';
+import { CardDefinition, DevStatusCode, MechanicDef, PresetConfig, TriggerKind, ValidationIssue } from '../types/cardDsl';
 import { autoCompileKeywordEffects, validateCard } from '../engine/dslValidator';
 import { HouseMark } from './HouseMark';
+
+interface TestGenResult {
+  card: CardDefinition;
+  issues: ValidationIssue[];
+  attempts: number;
+  retried: boolean;
+  valid: boolean;
+}
+
+const TEST_HOUSES = ['SOLIS', 'LANTERN', 'VERDANT', 'CAIRN', 'ANVIL'] as const;
+const TEST_RARITIES = ['COMMON', 'UNCOMMON', 'RARE'] as const;
 
 interface StudioTabProps {
   cards: CardDefinition[];
@@ -55,6 +66,14 @@ export function StudioTab({
   const [manualMechTrigger, setManualMechTrigger] = useState<TriggerKind>('ON_CRACK');
   const [manualMechTestNote, setManualMechTestNote] = useState('');
 
+  // Test Generate Card bar state (backed by generateValidatedCard on server)
+  const [testHouse, setTestHouse] = useState<string>('SOLIS');
+  const [testRarity, setTestRarity] = useState<string>('COMMON');
+  const [testBrief, setTestBrief] = useState('A 2-cost Solis Ward agent that protects early clues.');
+  const [testRunning, setTestRunning] = useState(false);
+  const [testError, setTestError] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<TestGenResult | null>(null);
+
   useEffect(() => {
     setManualHouse(preset.factions[0].id);
     setManualRarity(preset.rarities[0].code);
@@ -63,6 +82,58 @@ export function StudioTab({
     setGenRarity('ANY');
     setStagedCards([]);
   }, [preset.id, preset.factions, preset.rarities]);
+
+  const handleTestGenerateCard = async () => {
+    setTestRunning(true);
+    setTestError(null);
+    setTestResult(null);
+    try {
+      const response = await fetch('/api/test-generate-card', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brief: testBrief,
+          engineVersion: preset.engineVersion,
+          houseOrColor: testHouse,
+          rarity: testRarity,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setTestError(data?.error || `Request failed (${response.status}).`);
+        return;
+      }
+      if (!data || !data.card) {
+        setTestError('Generator returned an unexpected payload without a card object.');
+        return;
+      }
+      setTestResult(data as TestGenResult);
+    } catch (err) {
+      setTestError(err instanceof Error ? err.message : 'Unexpected runtime error calling generator.');
+    } finally {
+      setTestRunning(false);
+    }
+  };
+
+  const handleCommitTestCard = (targetStatus: DevStatusCode) => {
+    if (!testResult) return;
+    if (targetStatus === 'ACTIVE' && !testResult.valid) return;
+    const existingIds = new Set(cards.map((c) => c.id));
+    const uniqueId = existingIds.has(testResult.card.id)
+      ? `${testResult.card.id}-${Date.now().toString(36)}`
+      : testResult.card.id;
+    const cardToAdd: CardDefinition = {
+      ...testResult.card,
+      id: uniqueId,
+      statusCode: targetStatus,
+    };
+    const label =
+      targetStatus === 'ACTIVE'
+        ? `Add tested card ${cardToAdd.cardCode}`
+        : `Send ${cardToAdd.cardCode} to ${targetStatus}`;
+    onAddCards([cardToAdd], label);
+    setTestResult(null);
+  };
 
   const handleGenerateCards = async () => {
     setGenerating(true);
@@ -265,6 +336,191 @@ export function StudioTab({
           </button>
         </div>
       </div>
+
+      {/* Compact Test Generate Card Bar (wired to generateValidatedCard via /api/test-generate-card) */}
+      <section className="rounded-lg border border-[#232B3A] bg-[#11161F] p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 text-xs font-medium text-[#CBD5E1] shrink-0">
+            <FlaskConical className="h-3.5 w-3.5 text-[#D4A14A]" />
+            <span>Validator Test Harness</span>
+          </div>
+
+          <select
+            aria-label="Test card house"
+            value={testHouse}
+            onChange={(e) => setTestHouse(e.target.value)}
+            disabled={testRunning}
+            className="rounded-md border border-[#232B3A] bg-[#0B0E14] px-2.5 py-1.5 text-xs text-[#F1F5F9] focus:border-[#D4A14A] focus:outline-none disabled:opacity-50"
+          >
+            {TEST_HOUSES.map((h) => (
+              <option key={h} value={h}>{h}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Test card rarity"
+            value={testRarity}
+            onChange={(e) => setTestRarity(e.target.value)}
+            disabled={testRunning}
+            className="rounded-md border border-[#232B3A] bg-[#0B0E14] px-2.5 py-1.5 text-xs text-[#F1F5F9] focus:border-[#D4A14A] focus:outline-none disabled:opacity-50"
+          >
+            {TEST_RARITIES.map((r) => (
+              <option key={r} value={r}>{r}</option>
+            ))}
+          </select>
+
+          <input
+            type="text"
+            aria-label="Test card design brief"
+            value={testBrief}
+            onChange={(e) => setTestBrief(e.target.value)}
+            disabled={testRunning}
+            placeholder="Brief (e.g. Solis Ward agent)..."
+            className="min-w-[220px] flex-1 rounded-md border border-[#232B3A] bg-[#0B0E14] px-3 py-1.5 text-xs text-[#F1F5F9] placeholder-[#64748B] focus:border-[#D4A14A] focus:outline-none disabled:opacity-50"
+          />
+
+          <button
+            type="button"
+            onClick={handleTestGenerateCard}
+            disabled={testRunning || !testBrief.trim()}
+            className="flex items-center gap-1.5 rounded-md bg-[#D4A14A] px-3.5 py-1.5 text-xs font-semibold text-[#0B0E14] transition-colors hover:bg-[#E0B262] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            {testRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FlaskConical className="h-3.5 w-3.5" />}
+            {testRunning ? 'Testing...' : 'Test Generate Card'}
+          </button>
+
+          {testResult && (
+            <div
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                testResult.valid
+                  ? 'border-[#224432] bg-[#0E1E17] text-[#86EFAC]'
+                  : 'border-[#7F1D1D] bg-[#241315] text-[#FCA5A5]'
+              }`}
+            >
+              {testResult.valid ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : (
+                <AlertTriangle className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {testResult.valid ? 'VALID' : 'INVALID'}
+                {' · '}
+                {testResult.retried ? 'retried' : 'first pass'}
+                {' · '}
+                {testResult.attempts} attempt{testResult.attempts === 1 ? '' : 's'}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {testError && (
+          <div className="mt-3 flex items-start justify-between gap-3 rounded-md border border-[#7F1D1D] bg-[#241315] px-3.5 py-2.5 text-xs text-[#FCA5A5]">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{testError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTestError(null)}
+              className="text-[#FCA5A5]/70 hover:text-[#FCA5A5]"
+              aria-label="Dismiss error"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {testResult && (
+          <div className="mt-4 space-y-4 border-t border-[#1A2230] pt-4">
+            {/* Validation Issues */}
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-xs font-medium text-[#CBD5E1]">
+                  Validation Issues ({testResult.issues.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setTestResult(null)}
+                  className="text-xs text-[#64748B] hover:text-[#CBD5E1]"
+                >
+                  Clear Result
+                </button>
+              </div>
+              {testResult.issues.length === 0 ? (
+                <div className="flex items-center gap-2 rounded-md border border-[#224432] bg-[#0B0E14] px-3 py-2 text-xs text-[#86EFAC]">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>No NWO, required field, or keyword parity issues detected.</span>
+                </div>
+              ) : (
+                <ul className="space-y-1.5 rounded-md border border-[#232B3A] bg-[#0B0E14] p-3 text-xs">
+                  {testResult.issues.map((iss, idx) => (
+                    <li key={`${iss.rule}-${idx}`} className="flex items-start gap-2.5">
+                      <span
+                        className={`shrink-0 font-mono text-[11px] font-semibold ${
+                          iss.severity === 'ERROR' ? 'text-[#F87171]' : 'text-[#FBBF24]'
+                        }`}
+                      >
+                        {iss.severity}
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] text-[#D4A14A]">
+                        {iss.rule}
+                      </span>
+                      <span className="text-[#CBD5E1]">{iss.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {/* Pretty-printed JSON Preview */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-[#CBD5E1]">
+                  CardDefinition JSON Preview · {testResult.card.name} ({testResult.card.cardCode})
+                </span>
+                <span className="font-mono text-[11px] text-[#64748B]">
+                  engineVersion {testResult.card.engineVersion}
+                </span>
+              </div>
+              <pre className="max-h-72 overflow-auto rounded-md border border-[#232B3A] bg-[#0B0E14] p-3 font-mono text-[11px] leading-relaxed text-[#CBD5E1]">
+                {JSON.stringify(testResult.card, null, 2)}
+              </pre>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {!testResult.valid && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleCommitTestCard('CANDIDATE_88')}
+                    className="rounded-md border border-[#232B3A] bg-[#171D28] px-3 py-1.5 text-xs font-medium text-[#FBBF24] transition-colors hover:border-[#FBBF24]/60 whitespace-nowrap shrink-0"
+                  >
+                    Send to CANDIDATE_88
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCommitTestCard('CUT_99')}
+                    className="rounded-md border border-[#232B3A] bg-[#171D28] px-3 py-1.5 text-xs font-medium text-[#CBD5E1] transition-colors hover:border-[#475569] whitespace-nowrap shrink-0"
+                  >
+                    Send to CUT_99
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                disabled={!testResult.valid}
+                onClick={() => handleCommitTestCard('ACTIVE')}
+                className="flex items-center gap-1.5 rounded-md bg-[#D4A14A] px-3.5 py-1.5 text-xs font-semibold text-[#0B0E14] transition-colors hover:bg-[#E0B262] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
+                title={testResult.valid ? 'Append validated card to active catalog' : 'Resolve blocking validation errors or send to CANDIDATE_88 / CUT_99'}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add to Catalog
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
 
       {subMode === 'FORGE' ? (
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">

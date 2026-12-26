@@ -100,7 +100,7 @@ function normalizeGeneratedCard(
 function formatErrorFeedback(issues: ValidationIssue[]): string {
   return issues
     .filter((i) => i.severity === 'ERROR')
-    .map((i) => `- [${i.code}] ${i.message}`)
+    .map((i) => `- [${i.rule}] ${i.message}`)
     .join('\n');
 }
 
@@ -112,7 +112,10 @@ function formatErrorFeedback(issues: ValidationIssue[]): string {
 export async function generateValidatedCard(
   options: GenerateCardOptions
 ): Promise<GenerateCardResult> {
-  const ai = new GoogleGenAI(options.apiKey ? { apiKey: options.apiKey } : {});
+  const ai = new GoogleGenAI({
+    ...(options.apiKey ? { apiKey: options.apiKey } : {}),
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
   const model = options.model ?? 'gemini-2.5-flash';
 
   const systemInstruction = [

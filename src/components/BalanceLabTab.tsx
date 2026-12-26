@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Check, Copy, Download, Play, RotateCw } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, Download, Play, RotateCw, Wrench } from 'lucide-react';
 import { CardDefinition, PresetConfig, SimResult } from '../types/cardDsl';
 import {
   computePowerAudit,
   computeSetAudits,
+  FixSuggestion,
   generateEdgeCasesTestSnippet,
+  generateUnderpoweredFixSuggestions,
   runBotSimulation,
 } from '../engine/powerAndSim';
 import { HouseMark } from './HouseMark';
@@ -14,6 +16,7 @@ interface BalanceLabTabProps {
   preset: PresetConfig;
   catalogHash: string;
   onSelectCard: (card: CardDefinition) => void;
+  onApplyFix: (updatedCard: CardDefinition, label: string) => void;
 }
 
 function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {
@@ -28,7 +31,7 @@ function downloadTextFile(filename: string, content: string, mime = 'text/plain;
   URL.revokeObjectURL(url);
 }
 
-export function BalanceLabTab({ cards, preset, catalogHash, onSelectCard }: BalanceLabTabProps) {
+export function BalanceLabTab({ cards, preset, catalogHash, onSelectCard, onApplyFix }: BalanceLabTabProps) {
   const [simGames, setSimGames] = useState(400);
   const [maxTurns, setMaxTurns] = useState(18);
   const [simSeed, setSimSeed] = useState(2026);
@@ -37,13 +40,21 @@ export function BalanceLabTab({ cards, preset, catalogHash, onSelectCard }: Bala
   const [verdictFilter, setVerdictFilter] = useState<'ALL' | 'OUTLIERS' | 'BROKEN' | 'PUSHED' | 'UNDERPOWERED'>('OUTLIERS');
   const [copiedTest, setCopiedTest] = useState(false);
   const [copiedReplay, setCopiedReplay] = useState(false);
+  const [expandedFixCardId, setExpandedFixCardId] = useState<string | null>(null);
 
   const audits = useMemo(() => computeSetAudits(cards, preset), [cards, preset]);
 
   const powerRows = useMemo(() => {
     return cards
       .filter((c) => c.statusCode === 'ACTIVE')
-      .map((card) => ({ card, audit: computePowerAudit(card, preset) }))
+      .map((card) => {
+        const audit = computePowerAudit(card, preset);
+        const fixes: FixSuggestion[] =
+          audit.verdict === 'UNDERPOWERED'
+            ? generateUnderpoweredFixSuggestions(card, preset)
+            : [];
+        return { card, audit, fixes };
+      })
       .sort((a, b) => Math.abs(b.audit.delta) - Math.abs(a.audit.delta));
   }, [cards, preset]);
 
@@ -317,49 +328,127 @@ export function BalanceLabTab({ cards, preset, catalogHash, onSelectCard }: Bala
                 <th className="px-3 py-3 text-right font-medium">Budget</th>
                 <th className="px-3 py-3 text-right font-medium">Delta</th>
                 <th className="px-3 py-3 font-medium">Verdict</th>
-                <th className="px-4 py-3 font-medium">Breakdown</th>
+                <th className="px-3 py-3 font-medium">Breakdown</th>
+                <th className="px-4 py-3 font-medium min-w-[270px]">Fix Suggestions (Verified Math)</th>
               </tr>
             </thead>
             <tbody>
-              {filteredPowerRows.slice(0, 40).map(({ card, audit }) => (
-                <tr key={card.id} className="h-10 border-b border-[#1A2230] last:border-b-0 hover:bg-[#151B26]">
-                  <td className="px-4 py-2 font-mono text-xs text-[#D4A14A]">{card.cardCode}</td>
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => onSelectCard(card)}
-                      className="text-left font-medium text-[#F1F5F9] hover:text-[#E0B262]"
-                    >
-                      {card.name}
-                    </button>
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono text-xs text-[#CBD5E1]">{card.cost}</td>
-                  <td className="px-3 py-2 text-right font-mono text-xs text-[#F1F5F9]">{audit.actual}</td>
-                  <td className="px-3 py-2 text-right font-mono text-xs text-[#8B98AC]">{audit.expected}</td>
-                  <td className={`px-3 py-2 text-right font-mono text-xs ${audit.delta > 0 ? 'text-[#FBBF24]' : audit.delta < -1.9 ? 'text-[#78A6D8]' : 'text-[#8B98AC]'}`}>
-                    {audit.delta > 0 ? `+${audit.delta}` : audit.delta}
-                  </td>
-                  <td className="px-3 py-2 font-mono text-xs">
-                    <span
-                      className={
-                        audit.verdict === 'BROKEN'
-                          ? 'text-[#F87171]'
-                          : audit.verdict === 'PUSHED'
-                            ? 'text-[#FBBF24]'
-                            : audit.verdict === 'UNDERPOWERED'
-                              ? 'text-[#78A6D8]'
-                              : 'text-[#4ADE80]'
-                      }
-                    >
-                      {audit.verdict}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 text-xs text-[#8B98AC]">{audit.breakdown}</td>
-                </tr>
-              ))}
+              {filteredPowerRows.slice(0, 40).map(({ card, audit, fixes }) => {
+                const primaryFix = fixes[0];
+                const isExpanded = expandedFixCardId === card.id;
+                return (
+                  <tr key={card.id} className="border-b border-[#1A2230] last:border-b-0 align-top hover:bg-[#151B26]">
+                    <td className="px-4 py-2.5 font-mono text-xs text-[#D4A14A]">{card.cardCode}</td>
+                    <td className="px-3 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onSelectCard(card)}
+                        className="text-left font-medium text-[#F1F5F9] hover:text-[#E0B262]"
+                      >
+                        {card.name}
+                      </button>
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono text-xs text-[#CBD5E1]">{card.cost}</td>
+                    <td className="px-3 py-2.5 text-right font-mono text-xs text-[#F1F5F9]">{audit.actual}</td>
+                    <td className="px-3 py-2.5 text-right font-mono text-xs text-[#8B98AC]">{audit.expected}</td>
+                    <td className={`px-3 py-2.5 text-right font-mono text-xs ${audit.delta > 0 ? 'text-[#FBBF24]' : audit.delta <= preset.powerWeights.underpoweredDelta ? 'text-[#78A6D8]' : 'text-[#8B98AC]'}`}>
+                      {audit.delta > 0 ? `+${audit.delta}` : audit.delta}
+                    </td>
+                    <td className="px-3 py-2.5 font-mono text-xs">
+                      <span
+                        className={
+                          audit.verdict === 'BROKEN'
+                            ? 'text-[#F87171]'
+                            : audit.verdict === 'PUSHED'
+                              ? 'text-[#FBBF24]'
+                              : audit.verdict === 'UNDERPOWERED'
+                                ? 'text-[#78A6D8]'
+                                : 'text-[#4ADE80]'
+                        }
+                      >
+                        {audit.verdict}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-xs text-[#8B98AC]">{audit.breakdown}</td>
+                    <td className="px-4 py-2.5 text-xs">
+                      {audit.verdict !== 'UNDERPOWERED' ? (
+                        <span className="text-[#475569]">—</span>
+                      ) : !primaryFix ? (
+                        <span className="text-[#64748B]">No single-step fix inside budget</span>
+                      ) : (
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 font-medium text-[#E0B262]">
+                                <Wrench className="h-3 w-3 shrink-0" />
+                                <span>{primaryFix.label}</span>
+                              </div>
+                              <div className="mt-0.5 font-mono text-[11px] text-[#8B98AC]">
+                                {primaryFix.formula}
+                              </div>
+                              <div className="mt-0.5 font-mono text-[11px] text-[#CBD5E1]">
+                                Δ {primaryFix.beforeDelta.toFixed(2)} →{' '}
+                                <span className={primaryFix.provenBalanced ? 'text-[#86EFAC]' : 'text-[#FBBF24]'}>
+                                  {primaryFix.afterDelta > 0 ? `+${primaryFix.afterDelta.toFixed(2)}` : primaryFix.afterDelta.toFixed(2)}
+                                </span>{' '}
+                                · <span className={primaryFix.provenBalanced ? 'text-[#4ADE80]' : 'text-[#FBBF24]'}>{primaryFix.afterVerdict}</span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onApplyFix(primaryFix.applyCard, `Fix ${card.cardCode}: ${primaryFix.label}`)}
+                              className="shrink-0 rounded border border-[#D4A14A]/50 bg-[#D4A14A]/10 px-2 py-1 text-[11px] font-medium text-[#E0B262] transition-colors hover:bg-[#D4A14A]/20 whitespace-nowrap"
+                            >
+                              Apply
+                            </button>
+                          </div>
+
+                          {fixes.length > 1 && (
+                            <div>
+                              <button
+                                type="button"
+                                onClick={() => setExpandedFixCardId(isExpanded ? null : card.id)}
+                                className="inline-flex items-center gap-1 text-[11px] text-[#78A6D8] hover:text-[#9CC2EB]"
+                              >
+                                {isExpanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                                {isExpanded ? 'Hide alternatives' : `${fixes.length - 1} more proven option${fixes.length - 1 === 1 ? '' : 's'}`}
+                              </button>
+                              {isExpanded && (
+                                <div className="mt-2 space-y-2 border-t border-[#1A2230] pt-2">
+                                  {fixes.slice(1).map((alt) => (
+                                    <div key={alt.id} className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <div className="font-medium text-[#CBD5E1]">{alt.label}</div>
+                                        <div className="font-mono text-[10px] text-[#64748B]">{alt.formula}</div>
+                                        <div className="font-mono text-[10px] text-[#8B98AC]">
+                                          Δ {alt.beforeDelta.toFixed(2)} → {alt.afterDelta > 0 ? `+${alt.afterDelta.toFixed(2)}` : alt.afterDelta.toFixed(2)} · <span className="text-[#4ADE80]">{alt.afterVerdict}</span>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onApplyFix(alt.applyCard, `Fix ${card.cardCode}: ${alt.label}`);
+                                          setExpandedFixCardId(null);
+                                        }}
+                                        className="shrink-0 rounded border border-[#232B3A] px-2 py-0.5 text-[10px] text-[#CBD5E1] hover:border-[#D4A14A] hover:text-[#E0B262]"
+                                      >
+                                        Apply
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
               {filteredPowerRows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-sm text-[#64748B]">
+                  <td colSpan={9} className="px-4 py-8 text-center text-sm text-[#64748B]">
                     No cards in this power-budget tier. Switch to &quot;All&quot; to inspect balanced cards.
                   </td>
                 </tr>
@@ -367,6 +456,10 @@ export function BalanceLabTab({ cards, preset, catalogHash, onSelectCard }: Bala
             </tbody>
           </table>
         </div>
+        <p className="mt-2 text-[11px] text-[#64748B]">
+          Balanced band for {preset.label}: budget = {preset.powerWeights.baseAtCost0.toFixed(1)} + cost × {preset.powerWeights.budgetPerCost.toFixed(2)};
+          UNDERPOWERED ≤ {preset.powerWeights.underpoweredDelta.toFixed(1)}, PUSHED ≥ +{preset.powerWeights.pushedDelta.toFixed(1)}, BROKEN ≥ +{preset.powerWeights.brokenDelta.toFixed(1)}.
+        </p>
       </section>
 
       {/* Golden MatchReplay & edgeCases.test.ts */}
