@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 320" width="1120" height="320" role="img" aria-labelledby="pipe-title pipe-desc">
+  <title id="pipe-title">Signets &amp; Bolts Declarative Pipeline</title>
+  <desc id="pipe-desc">Animated four-stage architecture diagram showing how a card brief moves from Skeleton and structured AI generation through validation retry loops, closed-form math balancing, and SHA-256 manifest pinning into the Five Signets RulesEngine.</desc>
+  <defs>
+    <linearGradient id="p-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B0E14"/>
+      <stop offset="100%" stop-color="#11161F"/>
+    </linearGradient>
+    <linearGradient id="p-brass" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D4A14A"/>
+      <stop offset="100%" stop-color="#F1D08B"/>
+    </linearGradient>
+    <filter id="soft-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <style>
+      .h { font-family: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif; font-weight: 600; }
+      .t { font-family: "DM Sans", "Segoe UI", system-ui, sans-serif; }
+      .m { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+      @keyframes dash-flow {
+        to { stroke-dashoffset: -28; }
+      }
+      @keyframes verify-pulse {
+        0%, 100% { opacity: 0.45; }
+        50% { opacity: 1; }
+      }
+      .flow-line { stroke-dasharray: 6 8; animation: dash-flow 1.4s linear infinite; }
+      .retry-line { stroke-dasharray: 5 5; animation: dash-flow 1.9s linear infinite reverse; }
+      .verified-ring { animation: verify-pulse 2.6s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .flow-line, .retry-line, .verified-ring { animation: none; }
+      }
+    </style>
+  </defs>
+
+  <!-- Container -->
+  <rect x="0.75" y="0.75" width="1118.5" height="318.5" rx="14" fill="url(#p-bg)" stroke="#232B3A" stroke-width="1.5"/>
+
+  <!-- Header label -->
+  <text x="40" y="38" fill="#D4A14A" class="m" font-size="11.5" letter-spacing="1.6">DECLARATIVE DATAFLOW · ZERO-EVAL RUNTIME BRIDGE</text>
+  <text x="1080" y="38" text-anchor="end" fill="#64748B" class="m" font-size="11">SHA-256 PINNED</text>
+
+  <!-- Connecting bus lines -->
+  <line x1="246" y1="158" x2="294" y2="158" stroke="#334055" stroke-width="2"/>
+  <line x1="246" y1="158" x2="294" y2="158" stroke="url(#p-brass)" stroke-width="2" class="flow-line"/>
+
+  <line x1="510" y1="158" x2="558" y2="158" stroke="#334055" stroke-width="2"/>
+  <line x1="510" y1="158" x2="558" y2="158" stroke="url(#p-brass)" stroke-width="2" class="flow-line"/>
+
+  <line x1="774" y1="158" x2="822" y2="158" stroke="#334055" stroke-width="2"/>
+  <line x1="774" y1="158" x2="822" y2="158" stroke="#6FB58A" stroke-width="2" class="flow-line"/>
+
+  <!-- Animated moving packets -->
+  <circle r="4" fill="#F1D08B" filter="url(#soft-glow)">
+    <animateMotion dur="3.6s" repeatCount="indefinite" path="M 140 158 L 960 158"/>
+    <animate attributeName="opacity" values="0;1;1;1;0" keyTimes="0;0.08;0.5;0.92;1" dur="3.6s" repeatCount="indefinite"/>
+  </circle>
+  <circle r="3.2" fill="#78A6D8" filter="url(#soft-glow)">
+    <animateMotion dur="3.6s" begin="1.8s" repeatCount="indefinite" path="M 140 158 L 960 158"/>
+    <animate attributeName="opacity" values="0;1;1;1;0" keyTimes="0;0.08;0.5;0.92;1" dur="3.6s" begin="1.8s" repeatCount="indefinite"/>
+  </circle>
+
+  <!-- Stage 1: Skeleton Matrix -->
+  <g transform="translate(36, 72)">
+    <rect width="210" height="172" rx="10" fill="#131924" stroke="#283347" stroke-width="1.2"/>
+    <text x="18" y="28" fill="#8B98AC" class="m" font-size="10.5">01 · SKELETON</text>
+    <text x="18" y="54" fill="#F1F5F9" class="h" font-size="18">Slot Matrix</text>
+    <line x1="18" y1="68" x2="192" y2="68" stroke="#1E2736" stroke-width="1"/>
+    <text x="18" y="92" fill="#CBD5E1" class="m" font-size="11.5">[Rarity][Faction][Slot]</text>
+    <text x="18" y="114" fill="#94A3B8" class="t" font-size="12">50% Units / 50% Other</text>
+    <text x="18" y="134" fill="#94A3B8" class="t" font-size="12">00 · 88 · 99 Reserves</text>
+    <text x="18" y="156" fill="#D4A14A" class="m" font-size="10.5">Locked Set → 99-Cut Rule</text>
+  </g>
+
+  <!-- Stage 2: Structured Studio & Harness -->
+  <g transform="translate(294, 72)">
+    <rect width="216" height="172" rx="10" fill="#131924" stroke="#283347" stroke-width="1.2"/>
+    <text x="18" y="28" fill="#78A6D8" class="m" font-size="10.5">02 · STUDIO &amp; API</text>
+    <text x="18" y="54" fill="#F1F5F9" class="h" font-size="18">Schema Synthesis</text>
+    <line x1="18" y1="68" x2="198" y2="68" stroke="#1E2736" stroke-width="1"/>
+    <text x="18" y="92" fill="#CBD5E1" class="m" font-size="11">/api/test-generate-card</text>
+    <text x="18" y="114" fill="#94A3B8" class="t" font-size="12">Strict JSON responseSchema</text>
+    <text x="18" y="134" fill="#94A3B8" class="t" font-size="12">Server-side GEMINI_API_KEY</text>
+    <text x="18" y="156" fill="#78A6D8" class="m" font-size="10.5">Max 2 attempts (1 retry)</text>
+  </g>
+
+  <!-- Stage 3: Validator & Math Solver -->
+  <g transform="translate(558, 72)">
+    <rect width="216" height="172" rx="10" fill="#131924" stroke="#283347" stroke-width="1.2"/>
+    <text x="18" y="28" fill="#E0B262" class="m" font-size="10.5">03 · VALIDATE &amp; AUDIT</text>
+    <text x="18" y="54" fill="#F1F5F9" class="h" font-size="18">Guards &amp; Math</text>
+    <line x1="18" y1="68" x2="198" y2="68" stroke="#1E2736" stroke-width="1"/>
+    <text x="18" y="92" fill="#CBD5E1" class="m" font-size="11">KEYWORD_PARITY + NWO 1/1/2</text>
+    <text x="18" y="114" fill="#94A3B8" class="t" font-size="12">Closed-form Fix Solver</text>
+    <text x="18" y="134" fill="#94A3B8" class="t" font-size="12">Seeded Bot Sim (&gt;58% flag)</text>
+    <text x="18" y="156" fill="#E0B262" class="m" font-size="10.5">No eval / raw code strings</text>
+  </g>
+
+  <!-- Stage 4: Five Signets Bridge -->
+  <g transform="translate(822, 72)">
+    <rect width="262" height="172" rx="10" fill="#101D18" stroke="#2F6648" stroke-width="1.4"/>
+    <circle cx="240" cy="24" r="5" fill="#4ADE80" class="verified-ring"/>
+    <text x="18" y="28" fill="#86EFAC" class="m" font-size="10.5">04 · RUNTIME BRIDGE</text>
+    <text x="18" y="54" fill="#F8FAFC" class="h" font-size="18">Five Signets Engine</text>
+    <line x1="18" y1="68" x2="244" y2="68" stroke="#1E3629" stroke-width="1"/>
+    <text x="18" y="92" fill="#CBD5E1" class="m" font-size="11">SHA-256 cardCatalogHash</text>
+    <text x="18" y="114" fill="#94A3B8" class="t" font-size="12">Signed JSON / CSV Manifest</text>
+    <text x="18" y="134" fill="#94A3B8" class="t" font-size="12">Golden MatchReplayFixture</text>
+    <text x="18" y="156" fill="#86EFAC" class="m" font-size="10.5">edgeCases.test.ts Export</text>
+  </g>
+
+  <!-- Animated Feedback Retry Loop (Stage 3 back to Stage 2) -->
+  <path d="M 666 244 C 666 286, 402 286, 402 246" fill="none" stroke="#D47B6A" stroke-width="1.5" class="retry-line"/>
+  <polygon points="397,252 402,244 407,252" fill="#D47B6A"/>
+  <rect x="444" y="264" width="180" height="22" rx="4" fill="#0B0E14" stroke="#3A2226" stroke-width="1"/>
+  <text x="534" y="279" text-anchor="middle" fill="#FCA5A5" class="m" font-size="10">Error feedback retry [rule]</text>
+</svg>
