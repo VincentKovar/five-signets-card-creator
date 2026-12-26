@@ -21,9 +21,10 @@
   <a href="#03-the-math--formal-guarantees">The Math</a> ·
   <a href="#04-architecture--dsl-pipeline">Architecture</a> ·
   <a href="#05-core-functions--workflows">Workflows</a> ·
-  <a href="#06-roadmap--five-signets-integration">Five Signets Bridge</a> ·
-  <a href="#08-code-review--audit-report-2026-12-26">Audit</a> ·
-  <a href="#09-changelog--ongoing-updates">Changelog</a>
+  <a href="#06-why-this-engine-matters-for-creating--testing-mechanics">Mechanic Testing</a> ·
+  <a href="#07-roadmap--five-signets-integration">Five Signets Bridge</a> ·
+  <a href="#09-code-review--audit-report-2026-12-26">Audit</a> ·
+  <a href="#10-changelog--ongoing-updates">Changelog</a>
 </p>
 
 </div>
@@ -221,7 +222,43 @@ src/
 
 ---
 
-## 06. Roadmap & Five Signets Integration
+## 06. Why This Engine Matters for Creating & Testing Mechanics
+
+> *"TCG designers have described individual mechanics or concepts being kicked around, shelved, and re-tested across multiple sets over five or more years (sometimes even a decade) before finally seeing print."*
+
+Long mechanic lifecycles are normal in trading card games—not because designers are slow, but because an idea can sit in limbo for years waiting for the right environment, cost curve, counterplay tools, and rules precision. Most shelved mechanics die in forgotten spreadsheets or lose the context of *why* they were cut.
+
+**Signets & Bolts Studio** turns that multi-set gestation loop into a fast, auditable engineering workflow:
+
+- **Shelved ideas stay runnable, not forgotten** — Reserve buckets (`NOTE_00`, `CANDIDATE_88`, `CUT_99`) keep unshipped mechanics and parked designs inside the exact same declarative DSL schema as `ACTIVE` cards, complete with rarity caps, `RulesEngine` test hooks, and parity checks—so a concept shelved today can be dropped back into a future expansion pool and tested immediately.
+- **Fast automated filtering before human table time** — The Balance Lab and bot-vs-bot simulator act as a fast filter, catching obvious math outliers, keyword-parity bugs, and infinite loops before spending human hours on live Five Signets matchups or cold-read table tests.
+- **Comparable experiments across sets** — Because every catalog state carries a canonical SHA-256 `cardCatalogHash`, `engineVersion`, and pinned `MatchReplayFixture`, you can tell whether a mechanic finally clicked because of its own tuning or because the surrounding card pool changed.
+
+### 6-Week Playtest Schedule (Bot-Sim First, Table Second)
+
+A practical playtest schedule for Signets & Bolts Studio treats the Balance Lab and bot-vs-bot simulator as a fast filter—catching obvious math outliers, keyword-parity bugs, and infinite loops before you spend human time in Five Signets matchups or cold-read table tests. This works best as a **6-week expansion loop** for growing your 20-card starter pool into a 100-card set, echoing Mark Rosewater's *Nuts & Bolts #6* discipline where every card added triggers a `99` cut or reserve check so complexity never balloons.
+
+#### Weekly Cadence
+
+| Week / Stage | Primary Tool | Target Volume / Gate | Exit Criteria (What Must Pass) |
+| :--- | :--- | :--- | :--- |
+| **Week 1 · Skeleton & Schema** | Skeleton Tab + `validateCatalog` | Seed target House ratios; `0` `ERROR` issues | Every `ACTIVE` card has `engineVersion`, keyword parity, and Common NWO limits. |
+| **Week 2 · Math & Curve Audit** | Balance Lab (power budget) | 100% of candidate pool scored | Flagged `BROKEN` cards move to `CANDIDATE_88` or `CUT_99`; Wax sinks exist. |
+| **Week 3 · Headless Stress Run** | Bot-vs-Bot Sim (worker) | 2,000–5,000 heuristic games/batch | Zero loop-guard draws; no House or card exceeds 58% win rate. |
+| **Week 4 · Replay Triage** | Golden `MatchReplay` fixtures | Top 5 outliers + 10 random matches | Deterministic replay matches `cardCatalogHash`; errata/cost tweaks logged. |
+| **Week 5 · Human Duals** | Five Signets Card Arena | 15–25 live games (dual-house decks) | Confirm "feel," readability, and Wax pacing that bots miss. |
+| **Week 6 · Lock & Manifest** | Manifest Export + `edgeCases.test.ts` | Snapshot SHA-256 catalog hash | CI/edge-case checks green; export signed manifest for import. |
+
+*(Note: The current in-browser bot simulator runs `50–2,000` games per batch synchronously; the planned Web Worker offload in Section 07 scales batches directly to the 2,000–5,000+ range.)*
+
+#### Iteration Guardrails Inside Each Loop
+- **Single-variable tuning:** Adjust Wax cost, Clue value, or House asymmetry one knob at a time so `cardCatalogHash` diffs stay interpretable.
+- **Cut-on-add rule:** Whenever you promote an `88` candidate into an `ACTIVE` slot, park a weaker card in `CUT_99` instead of expanding the deck ceiling mid-test.
+- **Outlier quarantine:** Treat `>58%` bot win rates as a hypothesis to inspect in `MatchReplay`, not an automatic nerf—check whether missing answers or Wax curve gaps caused it.
+
+---
+
+## 07. Roadmap & Five Signets Integration
 
 Signets & Bolts Studio is actively evolving from a single-designer workbench into the content backbone for **Five Signets**:
 
@@ -241,7 +278,7 @@ Signets & Bolts Studio is actively evolving from a single-designer workbench int
 
 ---
 
-## 07. Local Setup
+## 08. Local Setup
 
 ```bash
 npm install
@@ -255,7 +292,7 @@ npm run build           # production bundle
 
 ---
 
-## 08. Code Review & Audit Report (2026-12-26)
+## 09. Code Review & Audit Report (2026-12-26)
 
 Status: **Fixes 1–4 resolved and verified** (`tsc --noEmit` 0 errors · `edgeCases.test.ts` 5/5 passing · production build green)
 
@@ -292,15 +329,15 @@ Status: **Fixes 1–4 resolved and verified** (`tsc --noEmit` 0 errors · `edgeC
 
 ---
 
-## 09. Changelog & Ongoing Updates
+## 10. Changelog & Ongoing Updates
 
 *Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Add new dated entries under **Unreleased** or tag a release when promoting a new `engineVersion` / `cardCatalogHash`.*
 
 ### [Unreleased]
 #### Added
-- *(Add new features, presets, or DSL capabilities here)*
+- **Mechanic Testing & Playtest Cadence (`README.md`)**: Added Section 06 detailing why the declarative engine matters for multi-year mechanic iteration, the 6-week bot-sim-first playtest schedule table, and loop guardrails (single-variable tuning, cut-on-add rule, outlier quarantine).
 #### Changed
-- *(Add balance weight adjustments or UI refinements here)*
+- Renumbered README Sections `06–09` to `07–10` and updated header navigation anchors accordingly.
 #### Fixed
 - *(Add bugfixes and validator edge-case resolutions here)*
 
