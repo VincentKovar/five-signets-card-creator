@@ -220,6 +220,23 @@ src/
 - **Baseline Snapshots & Diff Viewer**: pin any catalog state and inspect exact `ADDED` / `REMOVED` / `MODIFIED` cards and changed fields over time.
 - Includes a ready-to-paste **server-authoritative `RulesEngine` import contract**.
 
+### Interface Preview
+
+| Set Skeleton Matrix |
+| :---: |
+| <img src="public/assets/aistudio/Screenshot_2026-12-27_at_3.39.55_PM_b24e4a67.png" alt="Set Skeleton Matrix showing 32 active Five Signets cards, 50/50 Unit ratio, 100% Common NWO pass, Asymmetry & Curve Matrix, and roster table with Cut 99 actions" width="920" /> |
+| *32-card Five Signets starter skeleton (`50% / 50%` Unit ratio, `100%` Common NWO pass, `0` blocking errors), one-click `Expand to 100` / `500`, interactive Asymmetry & Curve Matrix, and filterable roster with `00` / `88` / `99` reserve buckets.* |
+
+| Card & Mechanic Studio | Card Detail Drawer (`CC02 Slate Requisition`) |
+| :---: | :---: |
+| <img src="public/assets/aistudio/Screenshot_2026-12-27_at_3.40.08_PM_3e260477.png" alt="Card & Mechanic Studio featuring the Validator Test Harness bar, Structured Card Generator, and Manual Slot Forge" width="460" /> | <img src="public/assets/aistudio/Screenshot_2026-12-27_at_3.41.16_PM_c1414d88.png" alt="Card Detail Drawer for CC02 Slate Requisition showing keyword parity pass status, NWO scores, power budget audit, and declarative DSL JSON editor" width="210" /> |
+| *Validator Test Harness bar (`SOLIS` · `COMMON`), Structured Card Generator (`application/json` schema), and Manual Slot Forge with live parity checks.* | *Per-card editor with keyword guard compiler, NWO complexity controls, Top-Tier Hooks, live `effects[]` JSON (`v2.4.0`), and `Cut to 99` action.* |
+
+| Balance & Simulation Lab | Manifest Export & Hash Diff |
+| :---: | :---: |
+| <img src="public/assets/aistudio/Screenshot_2026-12-27_at_3.40.19_PM_e43cd636.png" alt="Balance & Simulation Lab showing Wax Curve, Headless Bot-vs-Bot Simulator, and Power-Budget Audit table with Verified Math Fix Suggestions" width="460" /> | <img src="public/assets/aistudio/Screenshot_2026-12-27_at_3.40.39_PM_4188be2c.png" alt="Manifest Export & Hash Diff tab showing unlocked SHA-256 export gate, Baseline Snapshots, Signed Manifest JSON preview, and RulesEngine import contract" width="460" /> |
+| *KPI summary, Wax Curve, Headless Bot-vs-Bot Simulator (`400` games, Loop Cap `18`), and Power-Budget Audit with verified 1-click **Apply** Fix Suggestions.* | *Unlocked export gate (`sha256:c7d2db19…`), Baseline Snapshots & Diff Viewer, Signed Manifest JSON preview, and pure TypeScript `RulesEngine` contract.* |
+
 ---
 
 ## 06. Why This Engine Matters for Creating & Testing Mechanics
@@ -335,6 +352,7 @@ Status: **Fixes 1–4 resolved and verified** (`tsc --noEmit` 0 errors · `edgeC
 
 ### [Unreleased]
 #### Added
+- **Interface Preview Gallery (`README.md`)**: Added a screenshot table under Section 05 showcasing the **Set Skeleton Matrix**, **Card & Mechanic Studio**, **Card Detail Drawer (`CC02 Slate Requisition`)**, **Balance & Simulation Lab**, and **Manifest Export & Hash Diff** views.
 - **Mechanic Testing & Playtest Cadence (`README.md`)**: Added Section 06 detailing why the declarative engine matters for multi-year mechanic iteration, the 6-week bot-sim-first playtest schedule table, and loop guardrails (single-variable tuning, cut-on-add rule, outlier quarantine).
 #### Changed
 - Renumbered README Sections `06–09` to `07–10` and updated header navigation anchors accordingly.
