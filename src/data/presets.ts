@@ -276,7 +276,7 @@ export const SYSTEM_PRESETS: Record<SystemPreset, PresetConfig> = {
   },
   LORCANA: {
     id: 'LORCANA',
-    label: 'Disney Lorcana',
+    label: 'Lorcana (simplified illustration)',
     shortLabel: 'Lorcana',
     resourceName: 'Ink',
     winConditionLabel: 'Lore to Win',

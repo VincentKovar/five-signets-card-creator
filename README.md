@@ -39,6 +39,14 @@ Instead of treating spreadsheets, design docs, AI brainstorms, and rules code as
 
 It defaults to **Five Signets** (a 20-Clue, Wax-economy digital TCG spanning Houses Solis, Lantern, Verdant, Cairn, and Anvil) and ships with swappable presets for **Magic: The Gathering**, **Disney Lorcana**, and **Custom TCGs**.
 
+> **Lorcana mode: simplified illustration**
+>
+> The Lorcana mechanics and math in this prototype are a mix of assumptions and estimates. Inkable isn't part of the score, and Location cards aren't supported. Only four keywords are listed: Ward, Evasive, Rush and Bodyguard. Others, such as Shift or Singer, get a generic score.
+>
+> Magic: The Gathering and Disney Lorcana are used for illustration only. This project is not affiliated with or endorsed by Disney, Ravensburger or Wizards of the Coast. The scoring math is the project's own.
+>
+> For more on how Magic sets are designed, see Mark Rosewater's Making Magic column, [Nuts & Bolts #18: Layering Your Mechanics](https://magic.wizards.com/en/news/making-magic/nuts-and-bolts-18-layering-your-mechanics).
+
 ---
 
 ## 01. Origins & Design Philosophy
